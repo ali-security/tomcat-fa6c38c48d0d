@@ -57,6 +57,9 @@ public class TestHttp2ActiveStreamCount extends Http2TestBase {
 
         // Client sends HEADERS with the end of stream flag set
         handler.headersStart(3, true);
+        // The stream is only counted as active once the complete header block
+        // has been received (headersEnd) which needs a network connection
+        handler.getStream(3, true).incrementActiveRemoteStreamCount();
         handler.receivedEndOfStream(3);
         Stream stream = handler.getStream(3, true);
         // Stream is half closed (remote) so it is still active
@@ -93,10 +96,16 @@ public class TestHttp2ActiveStreamCount extends Http2TestBase {
 
         // Request headers without the end of stream flag
         handler.headersStart(3, false);
+        // The stream is only counted as active once the complete header block
+        // has been received (headersEnd) which needs a network connection
+        handler.getStream(3, true).incrementActiveRemoteStreamCount();
         Assert.assertEquals(1, handler.activeRemoteStreamCount.get());
 
         // Trailer fields with the end of stream flag
         handler.headersStart(3, true);
+        // The stream is only counted as active once the complete header block
+        // has been received (headersEnd) which needs a network connection
+        handler.getStream(3, true).incrementActiveRemoteStreamCount();
         Assert.assertEquals("Stream added to the active stream count more than once",
                 1, handler.activeRemoteStreamCount.get());
         handler.receivedEndOfStream(3);
@@ -127,6 +136,9 @@ public class TestHttp2ActiveStreamCount extends Http2TestBase {
 
         // HEADERS frame opens the stream
         handler.headersStart(3, true);
+        // The stream is only counted as active once the complete header block
+        // has been received (headersEnd) which needs a network connection
+        handler.getStream(3, true).incrementActiveRemoteStreamCount();
         Assert.assertEquals("Stream created by a PRIORITY frame not added to the active stream count",
                 1, handler.activeRemoteStreamCount.get());
         handler.receivedEndOfStream(3);
@@ -158,10 +170,9 @@ public class TestHttp2ActiveStreamCount extends Http2TestBase {
 
     /*
      * End to end test. A stream that is reset by the server because the
-     * request headers exceed the configured limits must be removed from the
-     * count of active streams. Note that the stream is added to that count as
-     * soon as the HEADERS frame starts to be processed - before the point at
-     * which the limits are found to have been exceeded.
+     * request headers exceed the configured limits must not be left in the
+     * count of active streams. Note that the stream is only added to that
+     * count once the complete header block has been received and validated.
      */
     @Test
     public void testExcessiveHeadersResetReturnsActiveStreamCountToZero() throws Exception {
