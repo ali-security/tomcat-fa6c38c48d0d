@@ -105,6 +105,12 @@ public class LockOutRealm extends CombinedRealm {
     protected Map<String,LockRecord> failedUsers = null;
 
     /*
+     * Should user names (the keys) in the failedUsers Map be treated in a case
+     * sensitive manner. The default is false.
+     */
+    private boolean caseSensitive = false;
+
+    /*
      * Should user names (the keys) in the failedUsers Map have leading space
      * removed. The default is true.
      */
@@ -470,6 +476,16 @@ public class LockOutRealm extends CombinedRealm {
     }
 
 
+    public boolean getCaseSensitive() {
+        return caseSensitive;
+    }
+
+
+    public void setCaseSensitive(boolean caseSensitive) {
+        this.caseSensitive = caseSensitive;
+    }
+
+
     /**
      * Get the case strip leading space flag for user name matching.
      *
@@ -720,8 +736,14 @@ public class LockOutRealm extends CombinedRealm {
             username = sb.toString();
         }
 
+        // Normalize before changing case since normalization can change the
+        // case of a character
         if (getNormalizeUnicode()) {
             username = Normalizer.normalize(username, Normalizer.Form.NFKC);
+        }
+
+        if (!getCaseSensitive()) {
+            username = foldCase(username);
         }
 
         if (getStripCombiningMarks()) {
@@ -753,6 +775,51 @@ public class LockOutRealm extends CombinedRealm {
             }
         }
         return username.substring(start, end);
+    }
+
+
+    /*
+     * Case folding for case insensitive matching. LDAP servers use full case
+     * folding (RFC 4518, section 2.2 and RFC 3454, table B.2) which differs
+     * from simple lower casing for some characters. For example, U+00DF (sharp
+     * s) and U+1E9E (capital sharp s) fold to "ss" and the Greek final sigma
+     * (U+03C2) folds to sigma (U+03C3).
+     *
+     * ASCII is the common case and lower case exactly matches the folding so
+     * use the cheaper path for it.
+     */
+    private static String foldCase(String username) {
+        boolean ascii = true;
+        for (int i = 0; i < username.length(); i++) {
+            if (username.charAt(i) > 0x7F) {
+                ascii = false;
+                break;
+            }
+        }
+        if (ascii) {
+            return username.toLowerCase(Locale.ROOT);
+        }
+
+        // Upper casing expands U+00DF to "SS"
+        String upper = username.toUpperCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder(upper.length());
+        /*
+         * Lower case one code point at a time. String.toLowerCase() applies a
+         * context sensitive rule that converts sigma to final sigma at the end
+         * of a word which would stop final sigma and sigma matching.
+         */
+        int i = 0;
+        while (i < upper.length()) {
+            int cp = upper.codePointAt(i);
+            if (cp == 0x1E9E) {
+                // Upper casing does not change U+1E9E but it folds to "ss"
+                sb.append("ss");
+            } else {
+                sb.appendCodePoint(Character.toLowerCase(cp));
+            }
+            i += Character.charCount(cp);
+        }
+        return sb.toString();
     }
 
 

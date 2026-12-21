@@ -17,6 +17,7 @@
 package org.apache.catalina.realm;
 
 import java.security.Principal;
+import java.util.Locale;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -61,6 +62,56 @@ public class TestLockoutRealm {
         p = realm.authenticate(USER_NAME, "wrong");
         p = realm.authenticate(USER_NAME, "wrong");
         // Should be locked now
+        p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNull(p);
+    }
+
+
+    @Test
+    public void testLockoutAfterFailureCaseSensitiveDefault() {
+        Principal p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNotNull(p);
+
+        p = realm.authenticate(USER_NAME, "wrong");
+        p = realm.authenticate(USER_NAME.toUpperCase(Locale.ENGLISH), "wrong");
+        // Should be locked now
+        p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNull(p);
+    }
+
+
+    @Test
+    public void testLockoutAfterFailureCaseSensitiveFalse() {
+        realm.setCaseSensitive(false);
+
+        Principal p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNotNull(p);
+
+        p = realm.authenticate(USER_NAME, "wrong");
+        p = realm.authenticate(USER_NAME.toUpperCase(Locale.ENGLISH), "wrong");
+        // Should be locked now
+        p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNull(p);
+    }
+
+
+    @Test
+    public void testLockoutAfterFailureCaseSensitiveTrue() {
+        realm.setCaseSensitive(true);
+
+        Principal p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNotNull(p);
+
+        p = realm.authenticate(USER_NAME, "wrong");
+        p = realm.authenticate(USER_NAME.toUpperCase(Locale.ENGLISH), "wrong");
+        // Should not be locked yet
+        p = realm.authenticate(USER_NAME, PASSWORD);
+        Assert.assertNotNull(p);
+
+        p = realm.authenticate(USER_NAME, "wrong");
+        p = realm.authenticate(USER_NAME, "wrong");
+
+        // Both should be locked now
         p = realm.authenticate(USER_NAME, PASSWORD);
         Assert.assertNull(p);
     }
@@ -285,12 +336,57 @@ public class TestLockoutRealm {
 
 
     @Test
-    public void testNormalizeUnicodeCompatibilityLetter() throws Exception {
+    public void testNormalizeUnicodeBeforeCase() throws Exception {
         // U+210C (black-letter capital H) has no lower case form but normalizes to 'H'
         realm.authenticate("\u210Cello", "wrong");
-        realm.authenticate("Hello", "wrong");
-        Assert.assertTrue(realm.isLocked("Hello"));
-        Assert.assertTrue(realm.isLocked("\u210Cello"));
+        realm.authenticate("hello", "wrong");
+        Assert.assertTrue(realm.isLocked("hello"));
+        Assert.assertTrue(realm.isLocked("HELLO"));
+    }
+
+
+    @Test
+    public void testCaseFoldSharpS() {
+        realm.authenticate("stra\u00DFe", "wrong");
+        realm.authenticate("STRASSE", "wrong");
+        Assert.assertTrue(realm.isLocked("strasse"));
+        Assert.assertTrue(realm.isLocked("STRA\u1E9EE"));
+        Assert.assertTrue(realm.isLocked("stra\u00DFe"));
+    }
+
+
+    @Test
+    public void testCaseFoldCapitalSharpS() {
+        realm.authenticate("STRA\u1E9EE", "wrong");
+        realm.authenticate("strasse", "wrong");
+        Assert.assertTrue(realm.isLocked("stra\u00DFe"));
+    }
+
+
+    @Test
+    public void testCaseFoldFinalSigma() {
+        // Lower case final sigma, lower case sigma and upper case sigma are the same
+        realm.authenticate("\u03BC\u03B1\u03C2", "wrong");
+        realm.authenticate("\u03BC\u03B1\u03C3", "wrong");
+        Assert.assertTrue(realm.isLocked("\u039C\u0391\u03A3"));
+    }
+
+
+    @Test
+    public void testCaseFoldAscii() {
+        realm.authenticate("MyUser", "wrong");
+        realm.authenticate("mYuSER", "wrong");
+        Assert.assertTrue(realm.isLocked("myuser"));
+    }
+
+
+    @Test
+    public void testCaseFoldNotAppliedWhenCaseSensitive() {
+        realm.setCaseSensitive(true);
+        realm.authenticate("stra\u00DFe", "wrong");
+        realm.authenticate("strasse", "wrong");
+        Assert.assertFalse(realm.isLocked("strasse"));
+        Assert.assertFalse(realm.isLocked("stra\u00DFe"));
     }
 
 

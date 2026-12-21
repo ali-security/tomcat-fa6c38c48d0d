@@ -1086,6 +1086,14 @@
        1000.</p>
       </attribute>
 
+      <attribute name="caseSensitive" required="false">
+       <p>The manner in which user names will be treated when making locking
+       decisions. Defaults to <code>false</code>, meaning user names will be
+       treated in a case insensitive manner using case folding, so that, for
+       example, <code>ß</code> and <code>ss</code> are treated as the same
+       user name.</p>
+      </attribute>
+
       <attribute name="charactersToIgnore" required="false">
         <p>The characters that will be removed from user names when making
         locking decisions. Each Unicode character in the value is treated
@@ -1194,7 +1202,8 @@
 
     <p>When making locking decisions, the user name is processed in the
     following order: characters to ignore are removed, the user name is
-    converted to Unicode Normalization Form KC (if enabled), combining marks
+    converted to Unicode Normalization Form KC (if enabled), the user name is
+    converted to lower case (unless case sensitive), combining marks
     are removed (if enabled), runs of internal space are collapsed (if enabled) and leading
     and trailing space is removed (if enabled). The user name that is passed to
     the nested Realms is not changed.</p>
