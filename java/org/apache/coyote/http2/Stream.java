@@ -551,9 +551,12 @@ public class Stream extends AbstractStream implements HeaderEmitter {
                 ce.initCause(ioe);
                 handler.closeConnection(ce);
             }
-        } else {
+        } else if (http2Exception != null) {
             handler.closeConnection(http2Exception);
         }
+        // A null exception is clean-up only (no reset is sent)
+        // If processing of this stream has not started, it never will
+        handler.discardQueuedStream(this);
     }
 
 
