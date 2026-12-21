@@ -31,8 +31,11 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.filters.TesterHttpServletRequest;
+import org.apache.catalina.session.StandardSession;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.startup.TomcatBaseTest;
+import org.apache.tomcat.unittest.TesterContext;
 import org.apache.tomcat.util.ExceptionUtils;
 import org.apache.tomcat.util.buf.ByteChunk;
 
@@ -352,6 +355,59 @@ public class TestApplicationHttpRequest extends TomcatBaseTest {
             } else {
                 pw.print("OK");
             }
+        }
+    }
+
+
+    @Test
+    public void testRecycleWithFailingSessionEndAccess() {
+        HttpServletRequest request = new TesterHttpServletRequest() {
+            @Override
+            public String getContextPath() {
+                return "";
+            }
+
+            @Override
+            public String getPathInfo() {
+                return null;
+            }
+
+            @Override
+            public String getQueryString() {
+                return null;
+            }
+
+            @Override
+            public String getRequestURI() {
+                return "/";
+            }
+
+            @Override
+            public String getServletPath() {
+                return "/";
+            }
+        };
+
+        ApplicationHttpRequest wrapper = new ApplicationHttpRequest(request, new TesterContext(), false);
+        wrapper.session = new FailingEndAccessSession();
+
+        // A failure to end access to the session must not propagate out of
+        // recycle() as that would skip the remainder of the clean-up
+        wrapper.recycle();
+    }
+
+
+    private static class FailingEndAccessSession extends StandardSession {
+
+        private static final long serialVersionUID = 1L;
+
+        FailingEndAccessSession() {
+            super(null);
+        }
+
+        @Override
+        public void endAccess() {
+            throw new IllegalStateException("Simulated failure to end session access");
         }
     }
 }
