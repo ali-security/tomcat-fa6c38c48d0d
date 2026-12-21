@@ -105,6 +105,13 @@ public final class Globals {
 
 
     /**
+     * The request attribute used to force preemptive authentication irrespective of whether the authorization header
+     * is correct for the currently configured authentication mechanism.
+     */
+    public static final String FORCE_PREEMPTIVE_AUTHENTICATION = "org.apache.catalina.authenticator.force_preemptive";
+
+
+    /**
      * The request attribute under which we store the servlet name on a
      * named dispatcher request.
      */
