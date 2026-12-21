@@ -919,6 +919,49 @@ public class Http2UpgradeHandler extends AbstractStream implements InternalHttpU
 
 
     int reserveWindowSize(Stream stream, int reservation) throws IOException {
+        try {
+            return doReserveWindowSize(stream, reservation);
+        } catch (IOException ioe) {
+            removeFromBackLog(stream);
+            throw ioe;
+        }
+    }
+
+
+    private void removeFromBackLog(Stream stream) {
+        Set<AbstractStream> streamsToNotify = null;
+        synchronized (this) {
+            int[] value = backLogStreams.remove(stream);
+            if (value != null) {
+                backLogSize -= value[0];
+                if (value[1] > 0 && backLogSize > 0) {
+                    streamsToNotify = new HashSet<>(backLogStreams.keySet());
+                    backLogStreams.clear();
+                    backLogSize = 0;
+                } else if (stream.getParentStream() != null && stream.getChildStreams().size() > 0) {
+                    backLogStreams.put(stream, new int[3]);
+                }
+            }
+        }
+
+        if (streamsToNotify != null) {
+            for (AbstractStream backLogStream : streamsToNotify) {
+                if (backLogStream instanceof Stream) {
+                    if (log.isDebugEnabled()) {
+                        log.debug(sm.getString("upgradeHandler.notify",
+                            connectionId, backLogStream.getIdentifier()));
+                    }
+                    Object connectionAllocationLock = ((Stream) backLogStream).getConnectionAllocationLock();
+                    synchronized (connectionAllocationLock) {
+                        connectionAllocationLock.notify();
+                    }
+                }
+            }
+        }
+    }
+
+
+    private int doReserveWindowSize(Stream stream, int reservation) throws IOException {
         // Need to be holding the connection allocation lock so releaseBacklog()
         // can't notify this thread until after this thread enters wait()
         int allocation = 0;
@@ -990,7 +1033,11 @@ public class Http2UpgradeHandler extends AbstractStream implements InternalHttpU
                             synchronized (this) {
                                 value = backLogStreams.get(stream);
                             }
-                            if (value != null && value[1] == 0) {
+                            // If the stream can no longer be written to
+                            // (e.g. it has been reset) the wait was
+                            // cancelled rather than timed out. That case
+                            // is handled at the start of the loop.
+                            if (value != null && value[1] == 0 && stream.canWrite()) {
                                 if (log.isDebugEnabled()) {
                                     log.debug(sm.getString("upgradeHandler.noAllocation",
                                             connectionId, stream.getIdentifier()));
