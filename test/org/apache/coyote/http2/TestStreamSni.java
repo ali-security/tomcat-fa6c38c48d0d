@@ -216,4 +216,38 @@ public class TestStreamSni {
         assertAccepted(stream, "foobar");
         Assert.assertEquals("foobar", stream.getCoyoteRequest().serverName().toString());
     }
+
+
+    @Test(expected = ConnectionException.class)
+    public void testNoAuthorityAndNoHostIsRejected() throws Exception {
+        // Every request has to provide an authority
+        Stream stream = startRequest(createHandler(null, false, true));
+        stream.receivedEndOfHeaders();
+    }
+
+
+    @Test
+    public void testHostHeaderOnlyAndSniIsDefaultConfigIsAllowed() throws Exception {
+        Stream stream = startRequest(createHandler("unknown", true, true));
+        stream.emitHeader("host", "localhost");
+        stream.receivedEndOfHeaders();
+    }
+
+
+    @Test(expected = ConnectionException.class)
+    public void testHostHeaderOnlyAndSniIsNotDefaultConfigIsRejected() throws Exception {
+        // Without :authority the request is mapped to the default host which
+        // does not use the SSLHostConfig selected by the SNI host name
+        Stream stream = startRequest(createHandler("localhost", true, true));
+        stream.emitHeader("host", "localhost");
+        stream.receivedEndOfHeaders();
+    }
+
+
+    @Test
+    public void testHostHeaderOnlyStrictSniDisabled() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, false));
+        stream.emitHeader("host", "localhost");
+        stream.receivedEndOfHeaders();
+    }
 }
