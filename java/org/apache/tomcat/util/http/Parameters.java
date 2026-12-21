@@ -83,6 +83,13 @@ public final class Parameters {
         this.limit = limit;
     }
 
+    /**
+     * @return The number of parameters processed so far
+     */
+    public int size() {
+        return parameterCount;
+    }
+
     public String getEncoding() {
         return encoding;
     }
