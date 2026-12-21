@@ -430,6 +430,11 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
 
     protected Boolean asyncSupported = null;
 
+    /**
+     * Has HttpServletRequest.upgrade() been called for this request?
+     */
+    private boolean upgradeRequested = false;
+
     private HttpServletRequest applicationRequest = null;
 
 
@@ -519,6 +524,7 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
         }
 
         asyncSupported = null;
+        upgradeRequested = false;
         if (asyncContext!=null) {
             asyncContext.recycle();
             asyncContext = null;
@@ -1653,6 +1659,10 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
             throw new IllegalStateException(sm.getString("request.asyncNotSupported"));
         }
 
+        if (upgradeRequested) {
+            throw new IllegalStateException(sm.getString("coyoteRequest.asyncAfterUpgrade"));
+        }
+
         if (asyncContext == null) {
             asyncContext = new AsyncContextImpl(this);
         }
@@ -1671,6 +1681,26 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
         }
 
         return asyncContext.isStarted();
+    }
+
+    private boolean isAsyncError() {
+        AsyncContextImpl asyncContext = this.asyncContext;
+        if (asyncContext == null) {
+            return false;
+        }
+
+        /*
+         * An error triggered on a container thread (e.g. the Servlet threw an exception after calling startAsync()) is
+         * not reported as an async error by the processor while AsyncListener.onError() is being called so also check
+         * whether error processing has started for the AsyncContext.
+         */
+        if (asyncContext.isErrorProcessingStarted()) {
+            return true;
+        }
+
+        AtomicBoolean result = new AtomicBoolean(false);
+        coyoteRequest.action(ActionCode.ASYNC_IS_ERROR, result);
+        return result.get();
     }
 
     public boolean isAsyncDispatching() {
@@ -1955,6 +1985,25 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
     @Override
     public <T extends HttpUpgradeHandler> T upgrade(
             Class<T> httpUpgradeHandlerClass) throws java.io.IOException, ServletException {
+        if (upgradeRequested) {
+            throw new IllegalStateException(sm.getString("coyoteRequest.upgradeAfterUpgrade"));
+        }
+        /*
+         * Upgrade is permitted while asynchronous processing is in progress. The upgrade completes the asynchronous
+         * processing so it must be called before the application calls AsyncContext.complete() or
+         * AsyncContext.dispatch().
+         */
+        if (isAsyncCompleting() || isAsyncDispatching()) {
+            throw new IllegalStateException(sm.getString("coyoteRequest.upgradeAfterAsyncEnd"));
+        }
+        // An error has occurred (e.g. AsyncListener.onError() is being called) so upgrading is no longer appropriate
+        if (isAsyncError()) {
+            throw new IllegalStateException(sm.getString("coyoteRequest.upgradeAfterAsyncError"));
+        }
+        if (response.isCommitted()) {
+            throw new IllegalStateException(sm.getString("coyoteRequest.upgradeAfterCommit"));
+        }
+
         T handler;
         InstanceManager instanceManager = null;
         try {
@@ -1968,10 +2017,19 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NamingException e) {
             throw new ServletException(e);
         }
-        UpgradeToken upgradeToken = new UpgradeToken(handler,
-                getContext(), instanceManager);
+        try {
+            UpgradeToken upgradeToken = new UpgradeToken(handler,
+                    getContext(), instanceManager);
 
-        coyoteRequest.action(ActionCode.UPGRADE, upgradeToken);
+            // This will fail if the protocol does not support HTTP upgrade
+            coyoteRequest.action(ActionCode.UPGRADE, upgradeToken);
+        } catch (Throwable t) {
+            ExceptionUtils.handleThrowable(t);
+            // The handler has been created but nothing will use it so it needs to be destroyed
+            destroyUpgradeHandler(instanceManager, handler);
+            throw t;
+        }
+        upgradeRequested = true;
 
         // Output required by RFC2616. Protocol specific headers should have
         // already been set.
@@ -1979,6 +2037,19 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
 
         return handler;
     }
+
+
+    private void destroyUpgradeHandler(InstanceManager instanceManager, HttpUpgradeHandler handler) {
+        if (instanceManager != null) {
+            try {
+                instanceManager.destroyInstance(handler);
+            } catch (Throwable t) {
+                ExceptionUtils.handleThrowable(t);
+                log.warn(sm.getString("coyoteRequest.upgradeHandlerDestroyFail"), t);
+            }
+        }
+    }
+
 
     /**
      * Return the authentication type used for this Request.
