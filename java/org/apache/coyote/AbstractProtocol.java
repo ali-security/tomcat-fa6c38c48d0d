@@ -871,9 +871,11 @@ public abstract class AbstractProtocol<S> implements ProtocolHandler,
                 } else if (state == SocketState.SENDFILE) {
                     // Sendfile in progress. If it fails, the socket will be
                     // closed. If it works, the socket will be re-added to the
-                    // poller
-                    connections.remove(socket);
-                    release(processor);
+                    // poller (or equivalent) to await more data. The processor
+                    // remains associated with the socket and is released when
+                    // the socket is closed. Releasing it here as well could add
+                    // it to the processor cache twice if the sendfile completed
+                    // (and the socket was closed) before this point.
                 } else if (state == SocketState.UPGRADED) {
                     // Don't add sockets back to the poller if this was a
                     // non-blocking write otherwise the poller may trigger
