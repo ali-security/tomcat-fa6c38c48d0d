@@ -241,9 +241,14 @@ public class TestHttp2QueuedStreams extends Http2TestBase {
 
         // The streams that had not started are released. The work queued for the started stream is not.
         waitForNoQueuedStreamStarts();
-        waitForQueuedStreams(1);
+        /*
+         * Closing the connection resets the active streams which wakes the blocked requests. That frees execution
+         * slots so the work queued for the started stream may already have run. Only check that nothing other than
+         * that work remains queued.
+         */
+        assertOnlyStreamQueued(3);
 
-        // Closing the connection does not reset the active streams in this version so release the blocked requests
+        // Make sure the blocked requests are released
         releaseBlockedRequests(5);
         long end = System.nanoTime() + 10_000_000_000L;
         while (blocked.get() > 0 && System.nanoTime() < end) {
@@ -287,7 +292,7 @@ public class TestHttp2QueuedStreams extends Http2TestBase {
         waitForQueuedStreams(0);
         waitForRetainedStreams(0);
 
-        // Closing the connection does not reset the active streams in this version so release the blocked requests
+        // Make sure the blocked requests are released
         releaseBlockedRequests(3);
         long end = System.nanoTime() + 10_000_000_000L;
         while (blocked.get() > 0 && System.nanoTime() < end) {
@@ -307,8 +312,8 @@ public class TestHttp2QueuedStreams extends Http2TestBase {
 
 
     /*
-     * Simulates the reset of the active streams that later versions perform when the connection is closed. This
-     * releases the requests that are blocked waiting for a flow control window.
+     * Resets the active streams. close() already does this but repeating it ensures the requests that are blocked
+     * waiting for a flow control window are released.
      */
     private void releaseBlockedRequests(int firstStreamId) throws Exception {
         int streamId = firstStreamId;
@@ -456,6 +461,16 @@ public class TestHttp2QueuedStreams extends Http2TestBase {
             Thread.sleep(50);
         }
         Assert.assertEquals("retained streams", expected, retained);
+    }
+
+
+    private void assertOnlyStreamQueued(int streamId) throws Exception {
+        Field indexField = Http2UpgradeHandler.class.getDeclaredField("queuedRunnableByStream");
+        indexField.setAccessible(true);
+        Map<?,?> index = (Map<?,?>) indexField.get(handler);
+        for (Object key : index.keySet()) {
+            Assert.assertEquals("queued stream", Integer.valueOf(streamId), key);
+        }
     }
 
 
