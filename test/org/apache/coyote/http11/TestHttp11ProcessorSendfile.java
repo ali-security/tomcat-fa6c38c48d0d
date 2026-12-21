@@ -43,6 +43,7 @@ import org.apache.tomcat.util.net.NioChannel;
 import org.apache.tomcat.util.net.NioEndpoint;
 import org.apache.tomcat.util.net.SSLSupport;
 import org.apache.tomcat.util.net.SendfileDataBase;
+import org.apache.tomcat.util.net.SendfileKeepAliveState;
 import org.apache.tomcat.util.net.SendfileState;
 import org.apache.tomcat.util.net.SocketBufferHandler;
 import org.apache.tomcat.util.net.SocketEvent;
@@ -187,6 +188,47 @@ public class TestHttp11ProcessorSendfile {
         Assert.assertNotNull(recycledProcessors.pop());
         Assert.assertNull("The Processor was added to the processor cache more than once",
                 recycledProcessors.pop());
+    }
+
+
+    /*
+     * CVE-2017-5647: requests pipelined behind a request served with sendfile
+     * must be processed once the sendfile completes rather than the socket
+     * simply being returned to the poller to await more data.
+     */
+    @Test
+    public void testSendfileKeepAliveStateOpen() throws Exception {
+        doTestSendfileKeepAliveState(REQUEST_SENDFILE, SendfileKeepAliveState.OPEN);
+    }
+
+
+    @Test
+    public void testSendfileKeepAliveStatePipelined() throws Exception {
+        doTestSendfileKeepAliveState(REQUEST_SENDFILE + REQUEST_PLAIN,
+                SendfileKeepAliveState.PIPELINED);
+    }
+
+
+    @Test
+    public void testSendfileKeepAliveStateNone() throws Exception {
+        doTestSendfileKeepAliveState(REQUEST_SENDFILE_CLOSE, SendfileKeepAliveState.NONE);
+    }
+
+
+    private void doTestSendfileKeepAliveState(String input, SendfileKeepAliveState expected)
+            throws Exception {
+        SendfileAdapter adapter = new SendfileAdapter();
+        Http11Processor processor = createProcessor(adapter);
+        TesterSocketWrapper socketWrapper = new TesterSocketWrapper(SendfileState.PENDING);
+        socketWrapper.addInput(input);
+
+        SocketState state = processor.service(socketWrapper);
+
+        Assert.assertEquals(SocketState.SENDFILE, state);
+        Assert.assertEquals(1, adapter.getCount());
+        List<SendfileDataBase> sendfileData = socketWrapper.getSendfileData();
+        Assert.assertEquals(1, sendfileData.size());
+        Assert.assertEquals(expected, sendfileData.get(0).keepAliveState);
     }
 
 
