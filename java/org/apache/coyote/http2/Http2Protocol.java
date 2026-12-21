@@ -48,6 +48,7 @@ public class Http2Protocol implements UpgradeProtocol {
     // a single connection
     static final int DEFAULT_MAX_CONCURRENT_STREAM_EXECUTION = 200;
     // Default factor used when adjusting overhead count for reset frames
+    // (received or sent)
     static final int DEFAULT_OVERHEAD_RESET_FACTOR = 5;
     // This default is defined by the HTTP/2 specification
     static final int DEFAULT_INITIAL_WINDOW_SIZE = (1 << 16) - 1;
