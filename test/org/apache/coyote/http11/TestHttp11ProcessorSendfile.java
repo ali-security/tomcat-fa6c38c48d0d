@@ -424,12 +424,7 @@ public class TestHttp11ProcessorSendfile {
         }
 
         @Override
-        public void close() throws IOException {
-        }
-
-        @Override
-        public boolean isClosed() {
-            return false;
+        protected void doClose() {
         }
 
         @Override

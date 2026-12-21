@@ -889,8 +889,11 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
         // longer be required.
         SocketWrapperBase<Long> wrapper = connections.remove(Long.valueOf(socket));
         if (wrapper != null) {
-            // Cast to avoid having to catch an IOE that is never thrown.
-            ((AprSocketWrapper) wrapper).close();
+            try {
+                wrapper.close();
+            } catch (IOException e) {
+                // Never thrown
+            }
         }
     }
 
@@ -2320,7 +2323,6 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
         private final ByteBuffer sslOutputBuffer;
 
         private final Object closedLock = new Object();
-        private volatile boolean closed = false;
 
         // This field should only be used by Poller#run()
         private int pollerFlags = 0;
@@ -2410,7 +2412,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         private int fillReadBuffer(boolean block, ByteBuffer to) throws IOException {
-            if (closed) {
+            if (isClosed()) {
                 throw new IOException(sm.getString("socket.apr.closed", getSocket()));
             }
 
@@ -2514,27 +2516,31 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
         @Override
         public void close() {
             synchronized (this) {
-                getEndpoint().getHandler().release(this);
-                synchronized (closedLock) {
-                    // APR typically crashes if the same socket is closed twice so
-                    // make sure that doesn't happen.
-                    if (closed) {
-                        return;
-                    }
-                    closed = true;
-                    if (sslOutputBuffer != null) {
-                        ByteBufferUtils.cleanDirectBuffer(sslOutputBuffer);
-                    }
-                    ((AprEndpoint) getEndpoint()).getPoller().close(getSocket().longValue());
+                if (closed.compareAndSet(false, true)) {
+                    doClose();
                 }
             }
         }
 
 
         @Override
-        public boolean isClosed() {
+        protected void doClose() {
+            try {
+                getEndpoint().getHandler().release(this);
+            } catch (Throwable e) {
+                ExceptionUtils.handleThrowable(e);
+                if (log.isDebugEnabled()) {
+                    log.error(sm.getString("endpoint.debug.handlerRelease"), e);
+                }
+            }
+            // APR typically crashes if the same socket is closed twice. The
+            // closed flag in SocketWrapperBase ensures that this method is only
+            // called once.
             synchronized (closedLock) {
-                return closed;
+                if (sslOutputBuffer != null) {
+                    ByteBufferUtils.cleanDirectBuffer(sslOutputBuffer);
+                }
+                ((AprEndpoint) getEndpoint()).getPoller().close(getSocket().longValue());
             }
         }
 
@@ -2594,7 +2600,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
         @Override
         protected void doWrite(boolean block, ByteBuffer from) throws IOException {
-            if (closed) {
+            if (isClosed()) {
                 throw new IOException(sm.getString("socket.apr.closed", getSocket()));
             }
 
@@ -2695,7 +2701,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
         public void registerReadInterest() {
             // Make sure an already closed socket is not added to the poller
             synchronized (closedLock) {
-                if (closed) {
+                if (isClosed()) {
                     return;
                 }
                 Poller p = ((AprEndpoint) getEndpoint()).getPoller();
@@ -2710,7 +2716,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
         public void registerWriteInterest() {
             // Make sure an already closed socket is not added to the poller
             synchronized (closedLock) {
-                if (closed) {
+                if (isClosed()) {
                     return;
                 }
                 ((AprEndpoint) getEndpoint()).getPoller().add(

@@ -194,12 +194,7 @@ public class TestAjpProcessorNonBlockingWrite {
         }
 
         @Override
-        public void close() throws IOException {
-        }
-
-        @Override
-        public boolean isClosed() {
-            return false;
+        protected void doClose() {
         }
 
         @Override

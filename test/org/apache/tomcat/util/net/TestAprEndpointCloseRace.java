@@ -22,6 +22,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -55,9 +56,9 @@ public class TestAprEndpointCloseRace {
         // Marking the wrapper closed makes every populate*() bail at
         // isClosed() and makes close() return at its already-closed check, so
         // JNI is never reached.
-        Field closed = AprEndpoint.AprSocketWrapper.class.getDeclaredField("closed");
+        Field closed = SocketWrapperBase.class.getDeclaredField("closed");
         closed.setAccessible(true);
-        closed.setBoolean(wrapper, true);
+        ((AtomicBoolean) closed.get(wrapper)).set(true);
         return wrapper;
     }
 
