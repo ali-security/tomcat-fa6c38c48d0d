@@ -526,7 +526,7 @@ public class Request implements org.apache.catalina.servlet4preview.http.HttpSer
     }
 
 
-    protected void recycleSessionInfo() {
+    public void recycleSessionInfo() {
         if (session != null) {
             try {
                 session.endAccess();

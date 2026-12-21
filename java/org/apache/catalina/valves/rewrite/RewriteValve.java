@@ -486,12 +486,13 @@ public class RewriteValve extends ValveBase {
                             !UriUtil.hasScheme(urlStringEncoded)) {
                         urlStringEncoded.insert(0, request.getContext().getEncodedPath());
                     }
+                    String redirectPath;
                     if (rule.isNoescape()) {
-                        response.sendRedirect(
-                                URLDecoder.decode(urlStringEncoded.toString(), uriEncoding));
+                        redirectPath = URLDecoder.decode(urlStringEncoded.toString(), uriEncoding);
                     } else {
-                        response.sendRedirect(urlStringEncoded.toString());
+                        redirectPath = urlStringEncoded.toString();
                     }
+                    response.sendRedirect(response.encodeRedirectURL(redirectPath));
                     response.setStatus(rule.getRedirectCode());
                     done = true;
                     break;
@@ -627,6 +628,7 @@ public class RewriteValve extends ValveBase {
                         request.getCoyoteRequest().serverName().toChars();
                     }
                     request.getMappingData().recycle();
+                    request.recycleSessionInfo();
                     // Reinvoke the whole request recursively
                     try {
                         Connector connector = request.getConnector();
