@@ -149,7 +149,7 @@ public class OneLineFormatter extends Formatter {
 
         // Message
         sb.append(' ');
-        sb.append(formatMessage(record));
+        sb.append(LogUtil.escape(formatMessage(record)));
 
         // Stack trace
         if (record.getThrown() != null) {
@@ -158,7 +158,7 @@ public class OneLineFormatter extends Formatter {
             PrintWriter pw = new PrintWriter(sw);
             record.getThrown().printStackTrace(pw);
             pw.close();
-            sb.append(sw.getBuffer());
+            sb.append(LogUtil.escape(sw.toString()));
         }
 
         // New line for next record
