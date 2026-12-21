@@ -297,6 +297,11 @@ public class Stream extends AbstractStream implements HeaderEmitter {
             } else {
                 coyoteRequest.serverName().setString(value);
             }
+            // Match host name with SNI if required
+            if (!handler.checkSni(coyoteRequest.serverName().getString())) {
+                headerStateErrorMsg = sm.getString("stream.host.sni", getConnectionId(),
+                        getIdentifier(), value, handler.getSniHostName());
+            }
             break;
         }
         case "cookie": {

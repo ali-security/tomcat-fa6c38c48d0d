@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -192,6 +194,17 @@ public abstract class AbstractEndpoint<S> {
 
     // ----------------------------------------------------------------- Properties
 
+    private boolean strictSni = true;
+
+    public boolean getStrictSni() {
+        return strictSni;
+    }
+
+    public void setStrictSni(boolean strictSni) {
+        this.strictSni = strictSni;
+    }
+
+
     private String defaultSSLHostConfigName = SSLHostConfig.DEFAULT_SSL_HOST_NAME;
     public String getDefaultSSLHostConfigName() {
         return defaultSSLHostConfigName;
@@ -270,6 +283,74 @@ public abstract class AbstractEndpoint<S> {
             throw new IllegalStateException();
         }
         return result;
+    }
+
+
+    /**
+     * Check if two host names share the same SSLHostConfig.
+     *
+     * @param sniHostName the host name from SNI, null if SNI is not in use
+     * @param protocolHostName the host name from the protocol
+     * @return true if SNI is not checked, if both host names use the same SSLHostConfig
+     *    configuration, if there is no SNI and the protocol host name uses the default
+     *    SSLHostConfig configuration, and false otherwise
+     */
+    public boolean checkSni(String sniHostName, String protocolHostName) {
+        // An absolute host name is mapped to the same host as the relative one
+        if (protocolHostName != null && protocolHostName.endsWith(".")) {
+            protocolHostName = protocolHostName.substring(0, protocolHostName.length() - 1);
+        }
+        /*
+         * String.toLowerCase(Locale.ENGLISH) has slightly different behaviour to
+         * String.equalsIgnoreCase(String) so for consistency convert the protocol host name to
+         * lower case first.
+         *
+         * The SSLHostConfig used for the TLS handshake was selected using the SNI host name exactly
+         * as provided by the client. Virtual hosts are mapped ignoring case so the SSLHostConfig of
+         * the protocol host name has to be found ignoring case as well else a host name that only
+         * differs by case could be used to reach a virtual host that has a different SSLHostConfig.
+         * For the same reason the SNI host name is not compared directly with the protocol host
+         * name: an SNI host name that only differs by case from a configured host name did not
+         * select that configuration for the TLS handshake.
+         */
+        String lcProtocolHostName =
+                protocolHostName != null ? protocolHostName.toLowerCase(Locale.ENGLISH) : null;
+
+        return (!strictSni || !isSSLEnabled()
+                || getSSLHostConfig(sniHostName) == getSSLHostConfigIgnoreCase(lcProtocolHostName));
+    }
+
+
+    private SSLHostConfig getSSLHostConfigIgnoreCase(String lcHostName) {
+        if (lcHostName != null) {
+            // First choice - direct match
+            SSLHostConfig result = sslHostConfigs.get(lcHostName);
+            if (result != null) {
+                return result;
+            }
+            String lcWildcardHostName = null;
+            int indexOfDot = lcHostName.indexOf('.');
+            if (indexOfDot > -1) {
+                lcWildcardHostName = "*" + lcHostName.substring(indexOfDot);
+            }
+            SSLHostConfig wildcardResult = null;
+            for (Map.Entry<String,SSLHostConfig> entry : sslHostConfigs.entrySet()) {
+                String lcKey = entry.getKey().toLowerCase(Locale.ENGLISH);
+                if (lcKey.equals(lcHostName)) {
+                    // Second choice - direct match ignoring case
+                    return entry.getValue();
+                }
+                if (wildcardResult == null && lcKey.equals(lcWildcardHostName)) {
+                    wildcardResult = entry.getValue();
+                }
+            }
+            if (wildcardResult != null) {
+                // Third choice - wildcard match ignoring case
+                return wildcardResult;
+            }
+        }
+        // Fall-back. Use the default
+        return getSSLHostConfig(null);
     }
 
 
