@@ -203,7 +203,7 @@ final class StandardWrapperValve
             }
         } catch (ClientAbortException e) {
             throwable = e;
-            exception(request, response, e);
+            exception(request, response, e, HttpServletResponse.SC_BAD_REQUEST);
         } catch (IOException e) {
             container.getLogger().error(sm.getString(
                     "standardWrapper.serviceException", wrapper.getName(),
@@ -310,8 +310,12 @@ final class StandardWrapperValve
      */
     private void exception(Request request, Response response,
                            Throwable exception) {
+        exception(request, response, exception, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    }
+
+    private void exception(Request request, Response response, Throwable exception, int errorCode) {
         request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, exception);
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        response.setStatus(errorCode);
         response.setError();
     }
 
