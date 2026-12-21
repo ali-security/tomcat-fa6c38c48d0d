@@ -1084,7 +1084,7 @@ public class Http11Processor extends AbstractProcessor {
         // Parse transfer-encoding header
         // HTTP specs say an HTTP 1.1 server should accept any recognised
         // HTTP 1.x header from a 1.x client unless the specs says otherwise.
-        if (!http09) {
+        if (http11) {
             MessageBytes transferEncodingValueMB = headers.getValue("transfer-encoding");
             if (transferEncodingValueMB != null) {
                 // Process every transfer-encoding header, not just the first.
@@ -1104,6 +1104,12 @@ public class Http11Processor extends AbstractProcessor {
                     encodingName = transferEncodingValue.substring(startPos);
                     addInputFilter(inputFilters, encodingName);
                 }
+            }
+        } else if (headers.getValue("transfer-encoding") != null) {
+            response.setStatus(400);
+            setErrorState(ErrorState.CLOSE_CLEAN, null);
+            if (log.isDebugEnabled()) {
+                log.debug(sm.getString("http11processor.request.transferEncodingWithHttp10"));
             }
         }
 
