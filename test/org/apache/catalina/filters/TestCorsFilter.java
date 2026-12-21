@@ -68,6 +68,26 @@ public class TestCorsFilter {
     }
 
     /*
+     * Tests that a simple CORS response indicates that it depends on the
+     * Origin request header (CVE-2017-7674).
+     */
+    @Test
+    public void testDoFilterSimpleVaryOrigin() throws IOException, ServletException {
+        TesterHttpServletRequest request = new TesterHttpServletRequest();
+        request.setHeader(CorsFilter.REQUEST_HEADER_ORIGIN,
+                TesterFilterConfigs.HTTPS_WWW_APACHE_ORG);
+        request.setMethod("GET");
+        TesterHttpServletResponse response = new TesterHttpServletResponse();
+
+        CorsFilter corsFilter = new CorsFilter();
+        corsFilter.init(TesterFilterConfigs.getDefaultFilterConfig());
+        corsFilter.doFilter(request, response, filterChain);
+
+        Assert.assertEquals(CorsFilter.REQUEST_HEADER_ORIGIN,
+                response.getHeader(CorsFilter.REQUEST_HEADER_VARY));
+    }
+
+    /*
      * Tests if a POST request is treated as simple request.
      *
      * @See http://www.w3.org/TR/cors/#simple-method
