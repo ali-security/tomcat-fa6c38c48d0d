@@ -984,4 +984,40 @@ public class TestRealmBase {
         constraints = mapRealm.findSecurityConstraints(request, context);
         Assert.assertFalse(mapRealm.hasResourcePermission(request, response, constraints, null));
     }
+
+
+    /*
+     * Bug 62067 / CVE-2018-1304: a constraint mapped to the context root
+     * using the URL pattern "" must be applied to requests for the context
+     * root.
+     */
+    @Test
+    public void testContextRootConstraint() throws Exception {
+        SecurityConstraint rootConstraint = new SecurityConstraint();
+        SecurityCollection rootCollection = new SecurityCollection();
+        rootCollection.addPattern("");
+        rootConstraint.addCollection(rootCollection);
+        // Empty auth -> deny
+        rootConstraint.setAuthConstraint(true);
+
+        TesterMapRealm mapRealm = new TesterMapRealm();
+
+        // Set up the mock request and response
+        TesterRequest request = new TesterRequest("/");
+        Response response = new TesterResponse();
+        Context context = request.getContext();
+        request.getMappingData().context = context;
+
+        context.addConstraint(rootConstraint);
+
+        // Context root should be blocked
+        SecurityConstraint[] constraints = mapRealm.findSecurityConstraints(request, context);
+        Assert.assertNotNull(constraints);
+        Assert.assertFalse(mapRealm.hasResourcePermission(request, response, constraints, null));
+
+        // Other paths are not covered
+        request = new TesterRequest("/index.jsp");
+        constraints = mapRealm.findSecurityConstraints(request, context);
+        Assert.assertNull(constraints);
+    }
 }
